@@ -55,7 +55,7 @@ class PortableBackupRestoreTest {
         val restoredCounts = repository.importJson(json)
 
         assertEquals(exportedCounts, restoredCounts)
-        assertEquals(59, restoredCounts.total)
+        assertEquals(76, restoredCounts.total)
         assertEquals(7, dao.allSessionsOnce().single().id)
         assertNull(dao.allSessionsOnce().single().completedAt)
         assertEquals(SetCompletionEntity(7, "pec-deck", 0), dao.allSetCompletionsOnce().single())
@@ -80,9 +80,10 @@ class PortableBackupRestoreTest {
         val decoded = PortableBackupCodec().decodeAndValidate(json)
         val restoredCounts = repository.importJson(json)
 
-        assertEquals(WorkoutPlanSeedData.ppl45v2.exercises.sortedBy { it.id }, decoded.exercises)
+        val seeds = WorkoutPlanSeedData.all
+        assertEquals(seeds.flatMap { it.exercises }.distinctBy { it.id }.sortedBy { it.id }, decoded.exercises)
         assertEquals(
-            WorkoutPlanSeedData.ppl45v2.prescriptions.sortedWith(compareBy({ it.dayId }, { it.position }, { it.id })),
+            seeds.flatMap { it.prescriptions }.sortedWith(compareBy({ it.dayId }, { it.position }, { it.id })),
             decoded.exercisePrescriptions,
         )
         assertEquals(1, decoded.settings.size)

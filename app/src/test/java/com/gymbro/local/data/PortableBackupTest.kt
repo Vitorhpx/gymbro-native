@@ -27,6 +27,16 @@ class PortableBackupTest {
         exercisePrescriptions = WorkoutPlanSeedData.ppl45v2.prescriptions.sortedWith(compareBy({ it.dayId }, { it.position }, { it.id })),
     )
 
+    private fun validBackupWithAllPlans(): PortableBackup {
+        val seeds = WorkoutPlanSeedData.all
+        return validBackup().copy(
+            exercises = seeds.flatMap { it.exercises }.distinctBy { it.id }.sortedBy { it.id },
+            workoutPlans = seeds.map { it.plan }.sortedBy { it.id },
+            workoutPlanDays = seeds.flatMap { it.days }.sortedWith(compareBy({ it.planId }, { it.position }, { it.id })),
+            exercisePrescriptions = seeds.flatMap { it.prescriptions }.sortedWith(compareBy({ it.dayId }, { it.position }, { it.id })),
+        )
+    }
+
     private fun preparedBackup(
         prepared: PreparedMealEntity = PreparedMealEntity("prep-stable", 10, 20_388, 4, 1, false, 700),
         logIds: List<String> = listOf("log-stable"),
@@ -77,6 +87,26 @@ class PortableBackupTest {
         assertEquals(null, decoded.workoutSessions.single().completedAt)
         assertEquals(1, decoded.setCompletions.size)
         assertEquals("prep-stable", decoded.preparedMeals.single().id)
+    }
+
+    @Test fun `current format accepts the canonical optional upper lower plan`() {
+        val expected = validBackupWithAllPlans()
+
+        assertEquals(expected, codec.decodeAndValidate(codec.encode(expected)))
+    }
+
+    @Test fun `current format protects seeded upper lower records but accepts deliberate edits`() {
+        val canonical = validBackupWithAllPlans()
+        val target = canonical.exercisePrescriptions.single { it.id == "upper-lower-upper-chest-press" }
+        val modifiedSeed = canonical.copy(
+            exercisePrescriptions = canonical.exercisePrescriptions.map { if (it.id == target.id) it.copy(sets = 4) else it },
+        )
+        val deliberateEdit = modifiedSeed.copy(
+            exercisePrescriptions = modifiedSeed.exercisePrescriptions.map { if (it.id == target.id) it.copy(isSeeded = false) else it },
+        )
+
+        assertEquals("Modified seeded exercise prescription: ${target.id}.", validationMessage(modifiedSeed))
+        assertEquals(deliberateEdit, codec.decodeAndValidate(codec.encode(deliberateEdit)))
     }
 
     @Test fun `current format preserves a session exercise swap and its actual completion`() {

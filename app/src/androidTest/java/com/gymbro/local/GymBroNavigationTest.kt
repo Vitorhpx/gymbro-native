@@ -19,7 +19,7 @@ class GymBroNavigationTest {
     @Test fun fourDestinationsAndSettingsAreReachable() {
         compose.onNodeWithText("Your daily brief", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Train").performClick()
-        compose.onNodeWithText("PPL · 3 days · 45 min").assertIsDisplayed()
+        compose.onNodeWithText("Choose PPL or Upper / Lower").assertIsDisplayed()
         compose.onNodeWithContentDescription("Eat").performClick()
         compose.onNodeWithText("Fuel the work").assertIsDisplayed()
         compose.onNodeWithContentDescription("Progress").performClick()

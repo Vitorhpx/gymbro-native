@@ -28,6 +28,22 @@ class FeatureParityTest {
         assertEquals("chest-press", activeExerciseId(8, "chest-press", swaps))
     }
 
+    @Test fun `PPL weekly progress excludes completed optional plan sessions`() {
+        val sessions = listOf(
+            WorkoutSessionEntity(1, "push", "Push", 100, 150),
+            WorkoutSessionEntity(2, "upper-lower-upper", "Upper", 110, 160),
+            WorkoutSessionEntity(3, "pull", "Pull", 120, null),
+            WorkoutSessionEntity(4, "legs", "Legs", 10, 90),
+        )
+        val pplRows = listOf(
+            planRow("push", "chest-press", "Chest Press", 0),
+            planRow("pull", "lat-pulldown", "Lat Pulldown", 0),
+            planRow("legs", "smith-squat", "Smith Squat", 0),
+        )
+
+        assertEquals(listOf(1L), completedPlanSessionsSince(sessions, pplRows, since = 100).map { it.id })
+    }
+
     @Test fun `completed workout history is newest first and includes completed exercise details`() {
         val sessions = listOf(
             WorkoutSessionEntity(id = 1, dayId = "push", dayName = "Push", startedAt = 100, completedAt = 200),
@@ -89,6 +105,11 @@ class FeatureParityTest {
     }
 
     private fun planRow(dayId: String, exerciseId: String, name: String, position: Int) = PlanExerciseRow(
+        planId = "gymbro-ppl-45-v2",
+        planName = "GymBro PPL 45 V2",
+        planDescription = "",
+        planSessionsPerWeek = 3,
+        planEstimatedMinutes = 45,
         prescriptionId = "$dayId-$exerciseId",
         dayId = dayId,
         dayName = dayId,

@@ -7,6 +7,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkoutPlanSeedTest {
+    @Test fun `all plans have unique stable records`() {
+        val seeds = WorkoutPlanSeedData.all
+
+        assertEquals(listOf("gymbro-ppl-45-v2", "gymbro-upper-lower-45"), seeds.map { it.plan.id })
+        assertEquals(seeds.flatMap { it.days }.size, seeds.flatMap { it.days }.map { it.id }.toSet().size)
+        assertEquals(seeds.flatMap { it.prescriptions }.size, seeds.flatMap { it.prescriptions }.map { it.id }.toSet().size)
+        assertTrue(seeds.flatMap { it.prescriptions }.all { prescription ->
+            seeds.flatMap { it.exercises }.any { it.id == prescription.exerciseId }
+        })
+    }
+
+    @Test fun `upper lower seed preserves the approved two day prescriptions`() {
+        val seed = WorkoutPlanSeedData.upperLower45
+
+        assertEquals("gymbro-upper-lower-45", seed.plan.id)
+        assertEquals(2, seed.plan.sessionsPerWeek)
+        assertEquals(listOf("upper-lower-upper", "upper-lower-lower"), seed.days.map { it.id })
+        assertEquals(
+            listOf(
+                "chest-press", "lat-pulldown", "incline-press", "seated-row",
+                "shoulder-press", "rear-delt", "triceps-pushdown", "cable-curl",
+            ),
+            seed.prescriptions.filter { it.dayId == "upper-lower-upper" }.sortedBy { it.position }.map { it.exerciseId },
+        )
+        assertEquals(
+            listOf("smith-squat", "smith-rdl", "hip-thrust", "leg-curl-machine", "hip-abductor", "calf-raise"),
+            seed.prescriptions.filter { it.dayId == "upper-lower-lower" }.sortedBy { it.position }.map { it.exerciseId },
+        )
+        assertEquals(
+            ExercisePrescriptionEntity(
+                "upper-lower-lower-leg-curl-machine", "upper-lower-lower", "leg-curl-machine", 3, 2, 10, 15, 90, true,
+            ),
+            seed.prescriptions.single { it.exerciseId == "leg-curl-machine" },
+        )
+    }
+
     @Test fun `canonical PPL seed has stable ids and complete V2 library and prescriptions`() {
         val seed = WorkoutPlanSeedData.ppl45v2
 

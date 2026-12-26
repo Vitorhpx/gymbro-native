@@ -124,6 +124,7 @@ class MainViewModel(
     val settings = dao.settings().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val exercises = dao.exercises().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val planExercises = dao.planExercises("gymbro-ppl-45-v2").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val allPlanExercises = dao.allPlanExercises().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val foodSearchCoordinator = FoodSearchCoordinator(viewModelScope) { query ->
         val key = preferences.getString(USDA_KEY, null)?.takeIf(String::isNotBlank) ?: DEMO_KEY
@@ -146,7 +147,7 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             dao.ensureSettings(SettingsEntity())
-            dao.reconcileWorkoutSeeds()
+            dao.reconcileAllWorkoutSeeds()
             dao.activeSessionOnce()?.let { workoutNotification.show(it.startedAt) }
                 ?: workoutNotification.cancel()
         }

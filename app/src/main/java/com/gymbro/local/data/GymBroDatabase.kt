@@ -279,6 +279,8 @@ data class SettingsEntity(
 )
 
 data class PlanExerciseRow(
+    val planId: String, val planName: String, val planDescription: String,
+    val planSessionsPerWeek: Int, val planEstimatedMinutes: Int,
     val prescriptionId: String, val dayId: String, val dayName: String, val dayPosition: Int,
     val exerciseId: String, val exerciseName: String, val exercisePosition: Int,
     val sets: Int, val minReps: Int, val maxReps: Int, val restSeconds: Int,
@@ -336,12 +338,24 @@ interface GymBroDao {
 
     @Query("SELECT * FROM exercises ORDER BY name") fun exercises(): Flow<List<ExerciseEntity>>
     @Query("SELECT * FROM workout_plans ORDER BY name") fun workoutPlans(): Flow<List<WorkoutPlanEntity>>
-    @Query("""SELECT p.id AS prescriptionId, d.id AS dayId, d.name AS dayName, d.position AS dayPosition,
+    @Query("""SELECT w.id AS planId, w.name AS planName, w.description AS planDescription,
+        w.sessionsPerWeek AS planSessionsPerWeek, w.estimatedMinutes AS planEstimatedMinutes,
+        p.id AS prescriptionId, d.id AS dayId, d.name AS dayName, d.position AS dayPosition,
         e.id AS exerciseId, e.name AS exerciseName, p.position AS exercisePosition,
         p.sets, p.minReps, p.maxReps, p.restSeconds FROM exercise_prescriptions p
-        JOIN workout_plan_days d ON d.id=p.dayId JOIN exercises e ON e.id=p.exerciseId
+        JOIN workout_plan_days d ON d.id=p.dayId JOIN workout_plans w ON w.id=d.planId
+        JOIN exercises e ON e.id=p.exerciseId
         WHERE d.planId=:planId ORDER BY d.position, p.position""")
     fun planExercises(planId: String): Flow<List<PlanExerciseRow>>
+    @Query("""SELECT w.id AS planId, w.name AS planName, w.description AS planDescription,
+        w.sessionsPerWeek AS planSessionsPerWeek, w.estimatedMinutes AS planEstimatedMinutes,
+        p.id AS prescriptionId, d.id AS dayId, d.name AS dayName, d.position AS dayPosition,
+        e.id AS exerciseId, e.name AS exerciseName, p.position AS exercisePosition,
+        p.sets, p.minReps, p.maxReps, p.restSeconds FROM exercise_prescriptions p
+        JOIN workout_plan_days d ON d.id=p.dayId JOIN workout_plans w ON w.id=d.planId
+        JOIN exercises e ON e.id=p.exerciseId
+        ORDER BY CASE w.id WHEN 'gymbro-ppl-45-v2' THEN 0 ELSE 1 END, w.name, d.position, p.position""")
+    fun allPlanExercises(): Flow<List<PlanExerciseRow>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertExercise(value: ExerciseEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertPlan(value: WorkoutPlanEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertPlanDay(value: WorkoutPlanDayEntity)
@@ -358,6 +372,9 @@ interface GymBroDao {
         if (workoutPlan(seed.plan.id)?.isSeeded != false) upsertPlan(seed.plan)
         seed.days.forEach { if (workoutPlanDay(it.id)?.isSeeded != false) upsertPlanDay(it) }
         seed.prescriptions.forEach { if (prescription(it.id)?.isSeeded != false) upsertPrescription(it) }
+    }
+    @Transaction suspend fun reconcileAllWorkoutSeeds() {
+        WorkoutPlanSeedData.all.forEach { reconcileWorkoutSeeds(it) }
     }
     @Query("UPDATE exercise_prescriptions SET sets=:sets,minReps=:minReps,maxReps=:maxReps,restSeconds=:restSeconds,isSeeded=0 WHERE id=:id")
     suspend fun editPrescription(id: String, sets: Int, minReps: Int, maxReps: Int, restSeconds: Int)

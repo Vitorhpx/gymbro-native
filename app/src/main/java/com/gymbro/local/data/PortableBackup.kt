@@ -282,16 +282,22 @@ class PortableBackupCodec {
     }
 
     private fun validateRequiredSeeds(value: PortableBackup) {
-        val seed = WorkoutPlanSeedData.ppl45v2
-        validateSeedRecords("exercise", seed.exercises, value.exercises, ExerciseEntity::id, ExerciseEntity::isSeeded)
-        validateSeedRecords("workout plan", listOf(seed.plan), value.workoutPlans, WorkoutPlanEntity::id, WorkoutPlanEntity::isSeeded)
-        validateSeedRecords("workout plan day", seed.days, value.workoutPlanDays, WorkoutPlanDayEntity::id, WorkoutPlanDayEntity::isSeeded)
+        val required = WorkoutPlanSeedData.ppl45v2
+        val known = WorkoutPlanSeedData.all
+        val exercises = known.flatMap { it.exercises }.distinctBy { it.id }
+        val plans = known.map { it.plan }
+        val days = known.flatMap { it.days }
+        val prescriptions = known.flatMap { it.prescriptions }
+        validateSeedRecords("exercise", exercises, value.exercises, ExerciseEntity::id, ExerciseEntity::isSeeded, required.exercises.map { it.id }.toSet())
+        validateSeedRecords("workout plan", plans, value.workoutPlans, WorkoutPlanEntity::id, WorkoutPlanEntity::isSeeded, setOf(required.plan.id))
+        validateSeedRecords("workout plan day", days, value.workoutPlanDays, WorkoutPlanDayEntity::id, WorkoutPlanDayEntity::isSeeded, required.days.map { it.id }.toSet())
         validateSeedRecords(
             "exercise prescription",
-            seed.prescriptions,
+            prescriptions,
             value.exercisePrescriptions,
             ExercisePrescriptionEntity::id,
             ExercisePrescriptionEntity::isSeeded,
+            required.prescriptions.map { it.id }.toSet(),
         )
     }
 
@@ -301,10 +307,11 @@ class PortableBackupCodec {
         actual: List<T>,
         id: (T) -> String,
         isSeeded: (T) -> Boolean,
+        requiredIds: Set<String>,
     ) {
         val canonicalById = canonical.associateBy(id)
         val actualById = actual.associateBy(id)
-        canonicalById.keys.firstOrNull { it !in actualById }
+        requiredIds.firstOrNull { it !in actualById }
             ?.let { fail("Missing required seeded $label: $it.") }
         actual.firstOrNull { row -> isSeeded(row) && canonicalById[id(row)] != row }
             ?.let { fail("Modified seeded $label: ${id(it)}.") }

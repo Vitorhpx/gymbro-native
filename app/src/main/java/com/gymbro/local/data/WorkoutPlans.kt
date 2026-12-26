@@ -168,4 +168,39 @@ object WorkoutPlanSeedData {
             "calf-raise" to listOf("leg-press-calf-raise"),
         ),
     )
+
+    val upperLower45 = WorkoutPlanSeed(
+        plan = WorkoutPlanEntity(
+            id = "gymbro-upper-lower-45",
+            name = "GymBro Upper / Lower 45",
+            description = "Two balanced 45-minute sessions for two-day weeks or after PPL. On Upper, alternate the chest/back pairs and finish pushdowns/curls as a superset.",
+            sessionsPerWeek = 2,
+            estimatedMinutes = 45,
+            isSeeded = true,
+        ),
+        exercises = ppl45v2.exercises,
+        days = listOf(
+            WorkoutPlanDayEntity("upper-lower-upper", "gymbro-upper-lower-45", "Upper", 0, true),
+            WorkoutPlanDayEntity("upper-lower-lower", "gymbro-upper-lower-45", "Lower", 1, true),
+        ),
+        prescriptions = listOf(
+            prescription("upper-lower-upper", "chest-press", 0, 3, 6, 10, 120),
+            prescription("upper-lower-upper", "lat-pulldown", 1, 3, 6, 10, 120),
+            prescription("upper-lower-upper", "incline-press", 2, 2, 8, 12, 90),
+            prescription("upper-lower-upper", "seated-row", 3, 2, 8, 12, 90),
+            prescription("upper-lower-upper", "shoulder-press", 4, 2, 8, 12, 90),
+            prescription("upper-lower-upper", "rear-delt", 5, 2, 12, 20, 60),
+            prescription("upper-lower-upper", "triceps-pushdown", 6, 2, 10, 15, 60),
+            prescription("upper-lower-upper", "cable-curl", 7, 2, 8, 12, 60),
+            prescription("upper-lower-lower", "smith-squat", 0, 3, 6, 8, 120),
+            prescription("upper-lower-lower", "smith-rdl", 1, 2, 8, 10, 120),
+            prescription("upper-lower-lower", "hip-thrust", 2, 3, 10, 15, 90),
+            prescription("upper-lower-lower", "leg-curl-machine", 3, 2, 10, 15, 90),
+            prescription("upper-lower-lower", "hip-abductor", 4, 2, 12, 20, 60),
+            prescription("upper-lower-lower", "calf-raise", 5, 3, 12, 20, 60),
+        ),
+        swapOptions = ppl45v2.swapOptions,
+    )
+
+    val all = listOf(ppl45v2, upperLower45)
 }

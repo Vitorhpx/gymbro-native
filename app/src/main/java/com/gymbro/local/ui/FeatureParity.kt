@@ -17,6 +17,15 @@ enum class TrainSurface { ACTIVE_WORKOUT, SECTIONS }
 fun trainSurface(activeSessionId: Long?, browseSections: Boolean): TrainSurface =
     if (activeSessionId != null && !browseSections) TrainSurface.ACTIVE_WORKOUT else TrainSurface.SECTIONS
 
+fun completedPlanSessionsSince(
+    sessions: List<WorkoutSessionEntity>,
+    planRows: List<PlanExerciseRow>,
+    since: Long,
+): List<WorkoutSessionEntity> {
+    val dayIds = planRows.map { it.dayId }.toSet()
+    return sessions.filter { it.completedAt != null && it.completedAt >= since && it.dayId in dayIds }
+}
+
 fun activeExerciseId(
     sessionId: Long,
     originalExerciseId: String,

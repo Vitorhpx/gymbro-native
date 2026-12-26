@@ -50,8 +50,25 @@ class WorkoutPlanPersistenceTest {
         val counts = PortableBackupRepository(database).importJson(legacy)
 
         assertEquals(29, counts.exercises)
-        assertEquals(15, counts.exercisePrescriptions)
-        assertEquals("GymBro PPL 45 V2", database.dao().allWorkoutPlansOnce().single().name)
+        assertEquals(29, counts.exercisePrescriptions)
+        assertEquals(
+            listOf("GymBro PPL 45 V2", "GymBro Upper / Lower 45"),
+            database.dao().allWorkoutPlansOnce().map { it.name }.sorted(),
+        )
+    }
+
+    @Test fun allPlanReconciliationPreservesUpperEditsAndExposesBothPlans() = runBlocking {
+        val dao = database.dao()
+        dao.reconcileAllWorkoutSeeds()
+        dao.editPrescription("upper-lower-upper-chest-press", 4, 5, 8, 150)
+
+        dao.reconcileAllWorkoutSeeds()
+
+        val rows = dao.allPlanExercises().first()
+        assertEquals(listOf("gymbro-ppl-45-v2", "gymbro-upper-lower-45"), rows.map { it.planId }.distinct())
+        assertEquals(listOf("push", "pull", "legs", "upper-lower-upper", "upper-lower-lower"), rows.map { it.dayId }.distinct())
+        assertEquals(4, dao.prescription("upper-lower-upper-chest-press")!!.sets)
+        assertFalse(dao.prescription("upper-lower-upper-chest-press")!!.isSeeded)
     }
 
     @Test fun movePrescriptionSelectsAndSwapsInsideDaoTransaction() = runBlocking {

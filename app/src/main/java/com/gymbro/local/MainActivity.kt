@@ -136,6 +136,7 @@ import com.gymbro.local.ui.TrainSection
 import com.gymbro.local.ui.TrainSurface
 import com.gymbro.local.ui.WorkoutElapsedTimer
 import com.gymbro.local.ui.activeExerciseId
+import com.gymbro.local.ui.completedPlanSessionsSince
 import com.gymbro.local.ui.completedWorkoutHistory
 import com.gymbro.local.ui.trainSurface
 import kotlinx.coroutines.delay
@@ -202,6 +203,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     val weights by vm.weights.collectAsState(); val settings by vm.settings.collectAsState()
     val exercises by vm.exercises.collectAsState()
     val planExercises by vm.planExercises.collectAsState()
+    val allPlanExercises by vm.allPlanExercises.collectAsState()
     val search by vm.foodSearch.collectAsState(); val update by vm.update.collectAsState()
     val backup by vm.backup.collectAsState()
     val barcode by vm.barcode.collectAsState()
@@ -275,7 +277,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
                         ) {
                     when (tab) {
                         Tab.Today -> TodayScreen(today, active, sessions, foods, weights, planExercises, todayCalories, settings?.proteinGoal ?: 160, vm, { tab = it }, startWorkout, { showSettings = true })
-                        Tab.Train -> TrainScreen(active, sessions, exerciseCompletions, sessionExerciseSwaps, exercises, planExercises, vm, startWorkout, { showSettings = true })
+                        Tab.Train -> TrainScreen(active, sessions, exerciseCompletions, sessionExerciseSwaps, exercises, allPlanExercises, vm, startWorkout, { showSettings = true })
                         Tab.Eat -> EatScreen(today, foods, customFoods, savedMeals, preparedMeals, todayCalories, settings?.proteinGoal ?: 160, search, barcode, vm, scanBarcode, { showSettings = true })
                         Tab.Progress -> ProgressScreen(today, sessions, foods, weights, preparedMeals, weekdayCalories, weekendCalories, vm, { showSettings = true })
                     }
@@ -361,8 +363,8 @@ private fun displayDate(epoch: Long): String = Instant.ofEpochMilli(epoch).atZon
 @Composable private fun TodayScreen(today: LocalDate, active: WorkoutSessionEntity?, sessions: List<WorkoutSessionEntity>, foods: List<FoodEntryEntity>, weights: List<WeightEntryEntity>, planRows: List<PlanExerciseRow>, calorieGoal: Int, proteinGoal: Int, vm: MainViewModel, navigate: (Tab) -> Unit, startWorkout: (String, String) -> Unit, settings: () -> Unit) = Page("Today", "Your daily brief", settings) {
     val todayFoods = foods.loggedOn(today); val calories = todayFoods.totalCalories(); val protein = todayFoods.totalProteinGrams()
     val caloriesQualified = todayFoods.qualifiesCalorieTarget(calorieGoal)
-    val weekSessions = sessions.filter { it.completedAt != null && it.completedAt >= startOfWeek(today) }
     val persistedDays = planRows.groupBy { it.dayId }.values.mapNotNull { it.firstOrNull() }.sortedBy { it.dayPosition }
+    val weekSessions = completedPlanSessionsSince(sessions, planRows, startOfWeek(today))
     val recommended = persistedDays.firstOrNull { day -> weekSessions.none { it.dayId == day.dayId } } ?: persistedDays.firstOrNull()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Metric("ENERGY", "$calories kcal", if (caloriesQualified) "On target" else if (calories > calorieGoal) "Above target" else "${calorieGoal - calories} remaining", caloriesQualified, Modifier.weight(1f))
@@ -384,7 +386,7 @@ private fun displayDate(epoch: Long): String = Instant.ofEpochMilli(epoch).atZon
     }
 }
 
-@Composable private fun TrainScreen(active: WorkoutSessionEntity?, sessions: List<WorkoutSessionEntity>, completions: List<ExerciseCompletionEntity>, swaps: List<SessionExerciseSwapEntity>, exercises: List<ExerciseEntity>, planRows: List<PlanExerciseRow>, vm: MainViewModel, startWorkout: (String, String) -> Unit, settings: () -> Unit) = Page(if (active == null) "Train" else active.dayName, if (active == null) "PPL · 3 days · 45 min" else "Session active · saved locally", settings) {
+@Composable private fun TrainScreen(active: WorkoutSessionEntity?, sessions: List<WorkoutSessionEntity>, completions: List<ExerciseCompletionEntity>, swaps: List<SessionExerciseSwapEntity>, exercises: List<ExerciseEntity>, planRows: List<PlanExerciseRow>, vm: MainViewModel, startWorkout: (String, String) -> Unit, settings: () -> Unit) = Page(if (active == null) "Train" else active.dayName, if (active == null) "Choose PPL or Upper / Lower" else "Session active · saved locally", settings) {
     var section by rememberSaveable { mutableStateOf(TrainSection.PLANS) }
     var browseSections by rememberSaveable(active?.id) { mutableStateOf(false) }
     var editing by remember { mutableStateOf<PlanExerciseRow?>(null) }
@@ -402,19 +404,25 @@ private fun displayDate(epoch: Long): String = Instant.ofEpochMilli(epoch).atZon
         }
         when (section) {
             TrainSection.PLANS -> {
-            planRows.groupBy { it.dayId }.values.forEachIndexed { index, dayRows ->
-                val day = dayRows.first()
-                Panel("0${index + 1}  ${day.dayName.uppercase()}") {
-                    dayRows.forEachIndexed { rowIndex, row ->
-                        Text(row.exerciseName, fontWeight = FontWeight.Bold)
-                        Text("${row.sets} sets · ${row.minReps}–${row.maxReps} reps · ${row.restSeconds}s rest", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton({ vm.moveExercise(row.dayId, row.prescriptionId, -1) }, enabled = rowIndex > 0) { Text("↑") }
-                            OutlinedButton({ vm.moveExercise(row.dayId, row.prescriptionId, 1) }, enabled = rowIndex < dayRows.lastIndex) { Text("↓") }
-                            OutlinedButton({ editing = row }) { Text("Edit") }
+            planRows.groupBy { it.planId }.values.forEach { rowsForPlan ->
+                val plan = rowsForPlan.first()
+                Text(plan.planName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${plan.planSessionsPerWeek} days · about ${plan.planEstimatedMinutes} min", color = MaterialTheme.colorScheme.secondary)
+                Text(plan.planDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                rowsForPlan.groupBy { it.dayId }.values.forEachIndexed { index, dayRows ->
+                    val day = dayRows.first()
+                    Panel("0${index + 1}  ${day.dayName.uppercase()}") {
+                        dayRows.forEachIndexed { rowIndex, row ->
+                            Text(row.exerciseName, fontWeight = FontWeight.Bold)
+                            Text("${row.sets} sets · ${row.minReps}–${row.maxReps} reps · ${row.restSeconds}s rest", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton({ vm.moveExercise(row.dayId, row.prescriptionId, -1) }, enabled = rowIndex > 0) { Text("↑") }
+                                OutlinedButton({ vm.moveExercise(row.dayId, row.prescriptionId, 1) }, enabled = rowIndex < dayRows.lastIndex) { Text("↓") }
+                                OutlinedButton({ editing = row }) { Text("Edit") }
+                            }
                         }
+                        Button({ startWorkout(day.dayId, day.dayName) }, Modifier.fillMaxWidth(), enabled = active == null) { Text(if (active == null) "Start ${day.dayName}" else "Finish the active workout first") }
                     }
-                    Button({ startWorkout(day.dayId, day.dayName) }, Modifier.fillMaxWidth(), enabled = active == null) { Text(if (active == null) "Start ${day.dayName}" else "Finish the active workout first") }
                 }
             }
             }

@@ -30,7 +30,7 @@ class PortableBackupRepository(
 
     suspend fun exportJson(): Pair<String, BackupCounts> = database.withTransaction {
         dao.ensureSettings(SettingsEntity())
-        dao.reconcileWorkoutSeeds()
+        dao.reconcileAllWorkoutSeeds()
         val backup = snapshot()
         val json = codec.encode(backup)
         val validated = codec.decodeAndValidate(json)
@@ -67,7 +67,12 @@ class PortableBackupRepository(
             dao.restoreExercisePrescriptions(expected.exercisePrescriptions)
             val actual = snapshot()
             check(actual == expected) { "Backup read-back verification failed; restore was rolled back." }
-            actual.counts()
+            dao.reconcileAllWorkoutSeeds()
+            val reconciled = snapshot()
+            check(codec.decodeAndValidate(codec.encode(reconciled)) == reconciled) {
+                "Reconciled backup read-back verification failed; restore was rolled back."
+            }
+            reconciled.counts()
         }
     }
 
